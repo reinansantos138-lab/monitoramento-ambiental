@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIGPMA - Gestão de Monitoramento Ambiental</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- FontAwesome para Ícones -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    
+    <!-- Babel para ler JSX no navegador -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        /* Animações personalizadas */
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideInRight { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+        
+        .animate-fade-in { animation: fadeIn 0.3s ease-out forwards; }
+        .animate-slide-up { animation: slideInUp 0.3s ease-out forwards; }
+        .animate-slide-right { animation: slideInRight 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased overflow-hidden">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, Fragment } = React;
+
+        // --- COMPONENTES DE ÍCONES (Mapeando FontAwesome) ---
+        const Icon = ({ name, size = 16, className = '' }) => (
+            <i className={`fas fa-${name} ${className}`} style={{ fontSize: `${size}px` }}></i>
+        );
+        const Home = (p) => <Icon name="home" {...p} />;
+        const MapPin = (p) => <Icon name="map-marker-alt" {...p} />;
+        const Activity = (p) => <Icon name="chart-line" {...p} />;
+        const CalendarIcon = (p) => <Icon name="calendar-alt" {...p} />;
+        const FileText = (p) => <Icon name="file-alt" {...p} />;
+        const CheckCircle = (p) => <Icon name="check-circle" {...p} />;
+        const AlertCircle = (p) => <Icon name="exclamation-circle" {...p} />;
+        const Clock = (p) => <Icon name="clock" {...p} />;
+        const Plus = (p) => <Icon name="plus" {...p} />;
+        const Search = (p) => <Icon name="search" {...p} />;
+        const Menu = (p) => <Icon name="bars" {...p} />;
+        const X = (p) => <Icon name="times" {...p} />;
+        const Download = (p) => <Icon name="download" {...p} />;
+        const Printer = (p) => <Icon name="print" {...p} />;
+        const ChevronRight = (p) => <Icon name="chevron-right" {...p} />;
+        const ChevronLeft = (p) => <Icon name="chevron-left" {...p} />;
+        const Check = (p) => <Icon name="check" {...p} />;
+        const Beaker = (p) => <Icon name="flask" {...p} />;
+        const FileSpreadsheet = (p) => <Icon name="file-excel" {...p} />;
+        const Settings = (p) => <Icon name="cog" {...p} />;
+        const Bell = (p) => <Icon name="bell" {...p} />;
+        const ArrowRight = (p) => <Icon name="arrow-right" {...p} />;
+        const Smartphone = (p) => <Icon name="mobile-alt" {...p} />;
+        const HelpCircle = (p) => <Icon name="question-circle" {...p} />;
+        const Play = (p) => <Icon name="play" {...p} />;
+        const Info = (p) => <Icon name="info-circle" {...p} />;
+        const Flag = (p) => <Icon name="flag" {...p} />;
+
+        // --- UTILITÁRIOS & CONSTANTES ---
+        const gerarId = (prefixo) => `${prefixo}-${Math.random().toString(36).substr(2, 9)}`;
+        const obterHoje = () => new Date().toISOString().split('T')[0];
+
+        const STATUS_CORES = {
+            PLANEJADO: 'bg-blue-100 text-blue-800 border-blue-200',
+            AGENDADO: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+            EXECUTADO: 'bg-green-100 text-green-800 border-green-200',
+            EM_ANALISE: 'bg-orange-100 text-orange-800 border-orange-200',
+            ATRASADO: 'bg-red-100 text-red-800 border-red-200',
+            NAO_CONFORME: 'bg-purple-100 text-purple-800 border-purple-200'
+        };
+
+        const FREQUENCIAS = {
+            DIARIA: { label: 'Diária', dias: 1 },
+            SEMANAL: { label: 'Semanal', dias: 7 },
+            QUINZENAL: { label: 'Quinzenal', dias: 14 },
+            MENSAL: { label: 'Mensal', dias: 30 },
+            BIMESTRAL: { label: 'Bimestral', dias: 60 },
+            TRIMESTRAL: { label: 'Trimestral', dias: 90 },
+            SEMESTRAL: { label: 'Semestral', dias: 180 },
+            ANUAL: { label: 'Anual', dias: 365 }
+        };
+
+        const PONTOS_INICIAIS = [
+            { id: 'p1', codigo: 'ETE-01', nome: 'Saída ETE', tipo: 'Efluente', matriz: 'Água', ativo: true },
+            { id: 'p2', codigo: 'ETE-02', nome: 'Entrada ETE', tipo: 'Efluente', matriz: 'Água', ativo: true },
+            { id: 'p3', codigo: 'SOLO-01', nome: 'Solo - 02 profundidades', tipo: 'Solo', matriz: 'Solo', ativo: true },
+            { id: 'p4', codigo: 'AGB-01', nome: 'Poço de Captação', tipo: 'Água Bruta', matriz: 'Água', ativo: true },
+            { id: 'p5', codigo: 'ETA-01', nome: 'ETA Saída', tipo: 'Água Tratada', matriz: 'Água', ativo: true },
+        ];
+
+        const PARAMETROS_INICIAIS = [
+            { id: 'pa1', nome: 'DBO', grupo: 'Físico-químico', tipo: 'Laboratorial', unidade: 'mg/L', freqPadrao: 'SEMANAL' },
+            { id: 'pa2', nome: 'pH', grupo: 'Físico-químico', tipo: 'Campo', unidade: '-', freqPadrao: 'SEMANAL' },
+            { id: 'pa3', nome: 'Temperatura', grupo: 'Físico-químico', tipo: 'Campo', unidade: '°C', freqPadrao: 'SEMANAL' },
+            { id: 'pa4', nome: 'Óleos e Graxas', grupo: 'Físico-químico', tipo: 'Laboratorial', unidade: 'mg/L', freqPadrao: 'TRIMESTRAL' },
+            { id: 'pa5', nome: 'Arsênio (As) total', grupo: 'Metais', tipo: 'Laboratorial', unidade: 'mg/L', freqPadrao: 'ANUAL' },
+            { id: 'pa6', nome: 'CTC', grupo: 'Solo', tipo: 'Laboratorial', unidade: 'cmolc/dm³', freqPadrao: 'SEMESTRAL' },
+            { id: 'pa7', nome: 'Coliformes totais', grupo: 'Microbiológico', tipo: 'Laboratorial', unidade: 'UFC/100mL', freqPadrao: 'MENSAL' },
+            { id: 'pa8', nome: 'Cloro Residual', grupo: 'Físico-químico', tipo: 'Campo', unidade: 'mg/L', freqPadrao: 'SEMANAL' },
+        ];
+
+        const gerarCronogramaInicial = () => {
+            const cronograma = [];
+            const ano = 2026;
+            const dataInicio = new Date(ano, 6, 1);
+            const dataFim = new Date(ano, 11, 31);
+
+            const configsPlano = [
+                { pId: 'p1', paId: 'pa1', freq: 'SEMANAL' },
+                { pId: 'p1', paId: 'pa2', freq: 'SEMANAL' },
+                { pId: 'p1', paId: 'pa4', freq: 'TRIMESTRAL' },
+                { pId: 'p1', paId: 'pa5', freq: 'ANUAL' },
+                { pId: 'p3', paId: 'pa6', freq: 'SEMESTRAL' },
+                { pId: 'p5', paId: 'pa7', freq: 'MENSAL' },
+                { pId: 'p5', paId: 'pa8', freq: 'SEMANAL' },
+            ];
+
+            configsPlano.forEach(config => {
+                let dataAtual = new Date(dataInicio);
+                const diasIntervalo = FREQUENCIAS[config.freq].dias;
+                
+                while (dataAtual <= dataFim) {
+                    const ePassado = dataAtual < new Date();
+                    let status = 'PLANEJADO';
+                    let resultado = null;
+
+                    if (ePassado) {
+                        const rand = Math.random();
+                        if (rand < 0.7) { status = 'EXECUTADO'; resultado = (Math.random() * 10).toFixed(2); }
+                        else if (rand < 0.9) status = 'EM_ANALISE';
+                        else status = 'ATRASADO';
+                    } else if (dataAtual.getTime() - new Date().getTime() < 86400000 * 3) {
+                        status = 'AGENDADO';
+                    }
+
+                    cronograma.push({
+                        id: gerarId('ATV'),
+                        pontoId: config.pId,
+                        paramId: config.paId,
+                        dataPlanejada: dataAtual.toISOString().split('T')[0],
+                        dataExecutada: status === 'EXECUTADO' ? dataAtual.toISOString().split('T')[0] : null,
+                        status: status,
+                        valorResultado: resultado,
+                        campanha: `Campanha 2S-${ano}`
+                    });
+                    dataAtual.setDate(dataAtual.getDate() + diasIntervalo);
+                }
+            });
+            return cronograma;
+        };
+
+        const CONTEUDO_TUTORIAIS = {
+            'painel-geral': [
+                { titulo: 'Bem-vindo ao SIGPMA!', descricao: 'Este é o seu Painel de Controle (Dashboard). Aqui você tem uma visão executiva de todo o plano de monitoramento.' },
+                { titulo: 'Indicadores de Desempenho', descricao: 'Estes cartões mostram o percentual de cumprimento, coletas concluídas, pendências e atrasos críticos que exigem sua atenção.' },
+                { titulo: 'Painel Operacional', descricao: 'A lista "O que preciso fazer hoje?" mostra as tarefas imediatas. É a ferramenta diária para técnicos e analistas.' },
+                { titulo: 'Acesso Rápido', descricao: 'No menu lateral, você pode navegar para a Matriz Anual, Cadastros e Relatórios. Use o botão azul para abrir o Modo Campo no celular.' }
+            ],
+            'matriz-anual': [
+                { titulo: 'Matriz de Monitoramento', descricao: 'Esta visão recria o formato clássico do PDF/Excel, mas de forma interativa. Cada linha é um parâmetro em um ponto específico.' },
+                { titulo: 'Legenda Visual', descricao: 'Bolinhas azuis são coletas planejadas, checks verdes são executadas, exclamações vermelhas indicam atraso e ampulhetas estão no laboratório.' },
+                { titulo: 'Visualização Semanal/Mensal', descricao: 'Alterne entre as abas Mensal e Semanal para detalhar a distribuição das amostragens ao longo do tempo.' },
+                { titulo: 'Exportação e Impressão', descricao: 'Use o botão "Imprimir" no topo para gerar um PDF ou enviar para a impressora. O layout se adapta automaticamente.' }
+            ],
+            'modo-campo': [
+                { titulo: 'Modo Operacional de Campo', descricao: 'Interface otimizada para uso em smartphones e tablets durante a coleta física.' },
+                { titulo: 'Lista de Tarefas', descricao: 'As atividades marcadas como "Hoje" ou "Atrasadas" aparecem aqui com prioridade.' },
+                { titulo: 'Registro In Loco', descricao: 'Clique em um card para abrir o formulário. Você pode registrar resultados de equipamentos de campo ou confirmar o envio ao laboratório.' },
+                { titulo: 'Checklist', descricao: 'Marque as condições de campo (frasco correto, preservação) para garantir a qualidade e cadeia de custódia da amostra.' }
+            ],
+            'default': [
+                { titulo: 'Navegação', descricao: 'Você está navegando pelo sistema. Use o menu esquerdo para acessar os módulos de planejamento, execução e relatórios.' },
+                { titulo: 'Busca Global', descricao: 'Use a barra superior para pesquisar rapidamente por um Ponto, Parâmetro ou Campanha.' }
+            ]
+        };
+
+        const GuiaTutorial = ({ telaAtual, aoFechar }) => {
+            const [passoAtual, setPassoAtual] = useState(0);
+            const passos = CONTEUDO_TUTORIAIS[telaAtual] || CONTEUDO_TUTORIAIS['default'];
+            const passo = passos[passoAtual];
+
+            const proximo = () => { if (passoAtual < passos.length - 1) setPassoAtual(p => p + 1); else aoFechar(); };
+            const anterior = () => { if (passoAtual > 0) setPassoAtual(p => p - 1); };
+
+            return (
+                <div className="fixed bottom-8 right-8 w-80 bg-white rounded-xl shadow-2xl border border-blue-200 p-6 z-[100] animate-slide-up">
+                    <div className="flex justify-between items-start mb-4">
+                        <div className="flex items-center text-blue-600 bg-blue-50 px-2 py-1 rounded-md text-xs font-bold uppercase tracking-wider">
+                            <Info size={14} className="mr-1" />
+                            Dica {passoAtual + 1} de {passos.length}
+                        </div>
+                        <button onClick={aoFechar} className="text-slate-400 hover:text-slate-600 transition-colors"><X size={18} /></button>
+                    </div>
+                    <h3 className="font-bold text-slate-800 text-lg mb-2 leading-tight">{passo.titulo}</h3>
+                    <p className="text-slate-600 text-sm mb-6 leading-relaxed">{passo.descricao}</p>
+                    <div className="flex justify-between items-center">
+                        <button onClick={anterior} disabled={passoAtual === 0} className="text-slate-500 hover:text-blue-600 disabled:opacity-30 disabled:hover:text-slate-500 text-sm font-medium flex items-center transition-colors">
+                            <ChevronLeft size={16} className="mr-1" /> Anterior
+                        </button>
+                        <button onClick={proximo} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center transition-colors shadow-sm">
+                            {passoAtual === passos.length - 1 ? 'Concluir' : 'Próximo'} 
+                            {passoAtual !== passos.length - 1 && <ChevronRight size={16} className="ml-1" />}
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const ItemMenuLateral = ({ icone: Icone, rotulo, ativo, onClick }) => (
+            <button 
+                onClick={onClick}
+                className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors text-sm font-medium ${
+                    ativo ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+            >
+                <Icone size={20} className={ativo ? 'text-white' : 'text-slate-400'} />
+                <span>{rotulo}</span>
+            </button>
+        );
+
+        const BarraSuperior = ({ visaoAtual, alternarMenuMobile, iniciarTutorial }) => (
+            <header className="bg-white border-b border-slate-200 h-16 flex items-center justify-between px-6 sticky top-0 z-20">
+                <div className="flex items-center">
+                    <button onClick={alternarMenuMobile} className="lg:hidden mr-4 text-slate-500 hover:text-blue-600 transition-colors">
+                        <Menu size={24} />
+                    </button>
+                    <h1 className="text-xl font-bold text-slate-800 capitalize tracking-tight flex items-center">
+                        {visaoAtual.replace('-', ' ')}
+                    </h1>
+                </div>
+                <div className="flex items-center space-x-3 md:space-x-4">
+                    <button 
+                        onClick={iniciarTutorial}
+                        className="hidden md:flex items-center space-x-2 bg-blue-50 text-blue-700 border border-blue-200 px-3 py-1.5 rounded-full text-sm font-semibold hover:bg-blue-100 transition-colors shadow-sm relative group"
+                    >
+                        <div className="absolute inset-0 rounded-full border border-blue-400 animate-ping opacity-20"></div>
+                        <HelpCircle size={16} className="group-hover:rotate-12 transition-transform" />
+                        <span>Iniciar Tutorial</span>
+                    </button>
+
+                    <div className="relative hidden md:block group">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors" size={18} />
+                        <input 
+                            type="text" 
+                            placeholder="Busca global (ex: DBO)..." 
+                            className="pl-10 pr-4 py-2 bg-slate-100 border-transparent rounded-full text-sm focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all w-48 lg:w-64 outline-none"
+                        />
+                    </div>
+                    
+                    <button className="relative p-2 text-slate-500 hover:bg-slate-100 rounded-full transition-colors">
+                        <Bell size={20} />
+                        <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white"></span>
+                    </button>
+                    <div className="h-8 w-8 rounded-full bg-slate-800 flex items-center justify-center text-white font-bold border border-slate-700 cursor-pointer shadow-sm hover:scale-105 transition-transform">
+                        TA
+                    </div>
+                </div>
+            </header>
+        );
+
+        const PainelGeral = ({ pontos, parametros, atividades, definirVisao }) => {
+            const hoje = obterHoje();
+            
+            const estatisticas = useMemo(() => {
+                const total = atividades.length;
+                const executadas = atividades.filter(a => a.status === 'EXECUTADO').length;
+                const atrasadas = atividades.filter(a => a.status === 'ATRASADO').length;
+                const pendentes = atividades.filter(a => ['PLANEJADO', 'AGENDADO', 'EM_ANALISE'].includes(a.status)).length;
+                const cumprimento = total === 0 ? 0 : Math.round((executadas / (executadas + atrasadas)) * 100) || 0;
+
+                return { total, executadas, atrasadas, pendentes, cumprimento };
+            }, [atividades]);
+
+            const atividadesHoje = atividades.filter(a => a.dataPlanejada === hoje);
+
+            const CartaoEstatistica = ({ titulo, valor, subtitulo, icone: Icone, corClasse }) => (
+                <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow relative overflow-hidden group">
+                    <div className={`absolute top-0 right-0 w-24 h-24 rounded-bl-full opacity-10 transition-transform group-hover:scale-110 ${corClasse.split(' ')[0]}`}></div>
+                    <div className="flex justify-between items-start relative z-10">
+                        <div>
+                            <p className="text-sm font-medium text-slate-500 mb-1">{titulo}</p>
+                            <h3 className="text-3xl font-bold text-slate-800">{valor}</h3>
+                        </div>
+                        <div className={`p-3 rounded-lg ${corClasse}`}>
+                            <Icone size={24} />
+                        </div>
+                    </div>
+                    <p className="text-sm text-slate-500 mt-4 font-medium relative z-10">{subtitulo}</p>
+                </div>
+            );
+
+            return (
+                <div className="space-y-6 max-w-7xl mx-auto animate-fade-in">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <CartaoEstatistica titulo="Cumprimento do Plano" valor={`${estatisticas.cumprimento}%`} subtitulo="Realizado vs. Atrasado" icone={Activity} corClasse="bg-blue-50 text-blue-600" />
+                        <CartaoEstatistica titulo="Coletas Concluídas" valor={estatisticas.executadas} subtitulo="Registros no período" icone={CheckCircle} corClasse="bg-green-50 text-green-600" />
+                        <CartaoEstatistica titulo="Atividades Pendentes" valor={estatisticas.pendentes} subtitulo="Aguardando ação" icone={Clock} corClasse="bg-orange-50 text-orange-600" />
+                        <CartaoEstatistica titulo="Atrasos Críticos" valor={estatisticas.atrasadas} subtitulo="Exige atenção imediata" icone={AlertCircle} corClasse="bg-red-50 text-red-600" />
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                            <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                                <h2 className="text-lg font-semibold text-slate-800 flex items-center">
+                                    <CalendarIcon size={20} className="mr-2 text-blue-500" />
+                                    O que preciso fazer hoje?
+                                </h2>
+                                <span className="text-sm font-medium bg-blue-100 text-blue-700 px-3 py-1 rounded-full shadow-sm border border-blue-200">
+                                    {atividadesHoje.length} tarefas
+                                </span>
+                            </div>
+                            <div className="p-6 flex-1 overflow-auto bg-slate-50/50">
+                                {atividadesHoje.length === 0 ? (
+                                    <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-3 py-8">
+                                        <CheckCircle size={48} className="text-slate-200" />
+                                        <p>Nenhuma atividade programada para hoje. Tudo em dia!</p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {atividadesHoje.map(atv => {
+                                            const pt = pontos.find(p => p.id === atv.pontoId);
+                                            const pa = parametros.find(p => p.id === atv.paramId);
+                                            return (
+                                                <div key={atv.id} className="flex items-center p-4 bg-white border border-slate-200 rounded-xl hover:border-blue-300 hover:shadow-md transition-all cursor-pointer group" onClick={() => definirVisao('modo-campo')}>
+                                                    <div className="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 mr-4 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                                                        <Beaker size={20} />
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <h4 className="font-semibold text-slate-800 group-hover:text-blue-700 transition-colors">{pa?.nome}</h4>
+                                                        <p className="text-sm text-slate-500 flex items-center mt-0.5">
+                                                            <MapPin size={14} className="mr-1 text-slate-400" /> {pt?.nome} ({pt?.codigo})
+                                                        </p>
+                                                    </div>
+                                                    <div className="text-right flex flex-col items-end">
+                                                        <span className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-md border ${STATUS_CORES[atv.status]}`}>
+                                                            {atv.status.replace('_', ' ')}
+                                                        </span>
+                                                        <p className="text-xs text-slate-400 mt-1.5 font-medium">Campanha Atual</p>
+                                                    </div>
+                                                    <ChevronRight size={20} className="text-slate-300 ml-4 group-hover:text-blue-500 transition-transform group-hover:translate-x-1" />
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="space-y-6">
+                            <div className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-xl p-6 text-white shadow-lg relative overflow-hidden border border-slate-700">
+                                <div className="absolute top-0 right-0 -mt-8 -mr-8 w-32 h-32 bg-blue-500 opacity-20 rounded-full blur-2xl"></div>
+                                <h3 className="font-semibold text-lg mb-2 flex items-center">
+                                    <Smartphone size={20} className="mr-2 text-blue-400" /> Modo Campo
+                                </h3>
+                                <p className="text-slate-300 text-sm mb-5 leading-relaxed">Acesse a interface otimizada para tablets e celulares para o registro ágil de coletas in loco.</p>
+                                <button onClick={() => definirVisao('modo-campo')} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2.5 rounded-lg flex justify-center items-center transition-all shadow-md active:scale-95">
+                                    Abrir Ferramenta de Coleta
+                                </button>
+                            </div>
+
+                            <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+                                <h3 className="font-semibold text-slate-800 mb-4 flex items-center">
+                                    <FileSpreadsheet size={18} className="mr-2 text-slate-500" />
+                                    Resumo do Cadastro
+                                </h3>
+                                <div className="space-y-3">
+                                    <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                                        <span className="text-slate-600 text-sm">Pontos de Amostragem</span>
+                                        <span className="font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded text-sm">{pontos.length}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+                                        <span className="text-slate-600 text-sm">Parâmetros Ativos</span>
+                                        <span className="font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded text-sm">{parametros.length}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center">
+                                        <span className="text-slate-600 text-sm">Campanhas no Ano</span>
+                                        <span className="font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded text-sm">12</span>
+                                    </div>
+                                </div>
+                                <button onClick={() => definirVisao('pontos')} className="mt-4 w-full text-blue-600 text-sm font-medium hover:underline flex justify-center items-center">
+                                    Gerenciar Cadastros <ArrowRight size={14} className="ml-1" />
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const VisaoMatriz = ({ pontos, parametros, atividades }) => {
+            const [modoVisao, setModoVisao] = useState('MES');
+            
+            const dadosMatriz = useMemo(() => {
+                const dados = {};
+                atividades.forEach(atv => {
+                    if (!dados[atv.pontoId]) dados[atv.pontoId] = {};
+                    if (!dados[atv.pontoId][atv.paramId]) dados[atv.pontoId][atv.paramId] = [];
+                    dados[atv.pontoId][atv.paramId].push(atv);
+                });
+                return dados;
+            }, [atividades]);
+
+            const meses = ['Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+            
+            const renderizarCelula = (atvsNoPeriodo) => {
+                if (!atvsNoPeriodo || atvsNoPeriodo.length === 0) return <span className="text-slate-200 font-light">-</span>;
+                
+                const temAtraso = atvsNoPeriodo.some(a => a.status === 'ATRASADO');
+                const temExecutado = atvsNoPeriodo.some(a => a.status === 'EXECUTADO');
+                const temPlanejado = atvsNoPeriodo.some(a => a.status === 'PLANEJADO' || a.status === 'AGENDADO');
+                const temAnalise = atvsNoPeriodo.some(a => a.status === 'EM_ANALISE');
+                
+                if (temAtraso) return <span className="text-red-600 font-black text-lg animate-pulse" title="Atrasado">!</span>;
+                if (temAnalise) return <span className="text-orange-500 font-black text-sm" title="Em Análise">⏳</span>;
+                if (temExecutado && !temPlanejado) return <span className="text-green-500 font-black text-lg" title="Realizado">✓</span>;
+                if (temPlanejado) return <span className="text-blue-500 font-black text-lg" title="Planejado">●</span>;
+                
+                return <span className="text-slate-500 font-bold" title="Diversos">*</span>;
+            };
+
+            return (
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col h-[calc(100vh-140px)] print:h-auto print:border-none print:shadow-none animate-fade-in">
+                    <div className="p-4 border-b border-slate-100 flex flex-wrap justify-between items-center gap-4 bg-slate-50 rounded-t-xl print:hidden">
+                        <div>
+                            <h2 className="text-lg font-semibold text-slate-800">Plano de Monitoramento Ambiental 2026</h2>
+                            <p className="text-sm text-slate-500">Visualização interativa baseada na matriz original.</p>
+                        </div>
+                        <div className="flex space-x-3">
+                            <div className="flex bg-white rounded-lg border border-slate-200 p-1 shadow-sm">
+                                <button 
+                                    className={`px-4 py-1.5 rounded-md text-sm font-semibold transition-colors ${modoVisao === 'MES' ? 'bg-blue-100 text-blue-800 shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
+                                    onClick={() => setModoVisao('MES')}
+                                >
+                                    Mensal
+                                </button>
+                                <button 
+                                    className={`px-4 py-1.5 rounded-md text-sm font-semibold transition-colors ${modoVisao === 'SEMANA' ? 'bg-blue-100 text-blue-800 shadow-sm' : 'text-slate-500 hover:bg-slate-50'}`}
+                                    onClick={() => setModoVisao('SEMANA')}
+                                >
+                                    Semanal
+                                </button>
+                            </div>
+                            <button className="flex items-center px-4 py-2 bg-slate-800 text-white rounded-lg text-sm font-semibold hover:bg-slate-700 transition-colors shadow-md active:scale-95" onClick={() => window.print()}>
+                                <Printer size={16} className="mr-2" /> Imprimir / PDF
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="flex-1 overflow-auto p-0 print:overflow-visible bg-white">
+                        <table className="w-full text-sm text-left border-collapse min-w-[900px]">
+                            <thead className="text-xs text-slate-700 uppercase sticky top-0 z-10 print:static bg-white shadow-sm">
+                                <tr>
+                                    <th className="px-4 py-3 border-b-2 border-r border-slate-200 w-1/4 bg-slate-100">Item / Ponto</th>
+                                    <th className="px-4 py-3 border-b-2 border-r border-slate-200 w-1/4 bg-slate-100">Ensaio / Parâmetro</th>
+                                    <th className="px-4 py-3 border-b-2 border-r border-slate-200 bg-slate-100 text-center">Frequência</th>
+                                    {meses.map(m => (
+                                        <th key={m} colSpan={modoVisao === 'SEMANA' ? 4 : 1} className="px-4 py-3 border-b-2 border-r border-slate-200 text-center bg-slate-100">
+                                            {m}
+                                        </th>
+                                    ))}
+                                </tr>
+                                {modoVisao === 'SEMANA' && (
+                                    <tr>
+                                        <th className="border-b border-r border-slate-200 bg-white"></th>
+                                        <th className="border-b border-r border-slate-200 bg-white"></th>
+                                        <th className="border-b border-r border-slate-200 bg-white"></th>
+                                        {meses.map(m => (
+                                            <Fragment key={`${m}-w`}>
+                                                {[1, 2, 3, 4].map(w => (
+                                                    <th key={`${m}-w${w}`} className="px-2 py-1.5 border-b border-r border-slate-200 text-center font-bold bg-slate-50 text-slate-500 text-[10px]">
+                                                        S{w}
+                                                    </th>
+                                                ))}
+                                            </Fragment>
+                                        ))}
+                                    </tr>
+                                )}
+                            </thead>
+                            <tbody>
+                                {pontos.map((ponto, index) => {
+                                    const dadosParametros = dadosMatriz[ponto.id];
+                                    if (!dadosParametros) return null; 
+                                    
+                                    const paramIds = Object.keys(dadosParametros);
+                                    
+                                    return (
+                                        <Fragment key={ponto.id}>
+                                            <tr className="bg-slate-100 border-t-2 border-slate-300">
+                                                <td className="px-4 py-2.5 border-b border-r border-slate-300 font-bold text-slate-800" colSpan={3 + (modoVisao === 'SEMANA' ? meses.length * 4 : meses.length)}>
+                                                    {index + 1}. {ponto.nome} <span className="font-normal text-slate-500 ml-2 text-xs bg-slate-200 px-2 py-0.5 rounded">Código: {ponto.codigo}</span>
+                                                </td>
+                                            </tr>
+                                            
+                                            {paramIds.map(paramId => {
+                                                const param = parametros.find(p => p.id === paramId);
+                                                const atvs = dadosParametros[paramId];
+                                                
+                                                return (
+                                                    <tr key={paramId} className="hover:bg-blue-50/50 transition-colors group">
+                                                        <td className="px-4 py-2 border-b border-r border-slate-200 text-slate-400 text-right pr-4"></td>
+                                                        <td className="px-4 py-2 border-b border-r border-slate-200 font-medium text-slate-700 group-hover:text-blue-800">{param?.nome}</td>
+                                                        <td className="px-4 py-2 border-b border-r border-slate-200 text-center text-slate-600 text-xs font-semibold">{FREQUENCIAS[param?.freqPadrao]?.label || 'Var'}</td>
+                                                        
+                                                        {meses.map((m, mIdx) => {
+                                                            const numMes = mIdx + 7;
+                                                            
+                                                            if (modoVisao === 'MES') {
+                                                                const atvsMes = atvs.filter(a => new Date(a.dataPlanejada).getMonth() + 1 === numMes);
+                                                                return (
+                                                                    <td key={m} className="px-4 py-2 border-b border-r border-slate-200 text-center cursor-pointer hover:bg-blue-100 transition-colors">
+                                                                        {renderizarCelula(atvsMes)}
+                                                                    </td>
+                                                                );
+                                                            } else {
+                                                                return [1, 2, 3, 4].map(w => {
+                                                                    const atvsSem = atvs.filter(a => {
+                                                                        const d = new Date(a.dataPlanejada);
+                                                                        return (d.getMonth() + 1 === numMes) && (Math.ceil(d.getDate() / 7) === w || (w===4 && d.getDate() > 21));
+                                                                    });
+                                                                    return (
+                                                                        <td key={`${m}-${w}`} className="px-1 py-1.5 border-b border-r border-slate-200 text-center cursor-pointer hover:bg-blue-100 transition-colors">
+                                                                           {renderizarCelula(atvsSem)}
+                                                                        </td>
+                                                                    )
+                                                                });
+                                                            }
+                                                        })}
+                                                    </tr>
+                                                );
+                                            })}
+                                        </Fragment>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div className="p-4 border-t border-slate-200 bg-white rounded-b-xl flex flex-wrap gap-4 lg:gap-8 text-sm text-slate-600 font-medium print:border-none">
+                        <div className="flex items-center"><span className="text-blue-500 font-black mr-2 text-xl leading-none">●</span> Planejado / Agendado</div>
+                        <div className="flex items-center"><span className="text-green-500 font-black mr-2 text-xl leading-none">✓</span> Executado / Concluído</div>
+                        <div className="flex items-center"><span className="text-red-600 font-black mr-2 text-xl leading-none">!</span> Atrasado</div>
+                        <div className="flex items-center"><span className="text-orange-500 font-black mr-2 text-lg leading-none">⏳</span> Em Análise (Lab)</div>
+                        <div className="flex items-center"><span className="text-slate-300 font-black mr-2 text-xl leading-none">-</span> Sem previsão</div>
+                    </div>
+                </div>
+            );
+        };
+
+        const VisaoListaSimples = ({ titulo, itens, colunas }) => (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden animate-fade-in">
+                <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-50 gap-4">
+                    <h2 className="text-lg font-semibold text-slate-800">{titulo}</h2>
+                    <button className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-colors shadow-sm active:scale-95">
+                        <Plus size={16} className="mr-2" /> Novo Registro
+                    </button>
+                </div>
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left border-collapse">
+                        <thead className="text-xs text-slate-500 bg-white uppercase border-b-2 border-slate-200 tracking-wider">
+                            <tr>
+                                {colunas.map((col, i) => <th key={i} className="px-6 py-4 font-bold">{col.label}</th>)}
+                                <th className="px-6 py-4 text-right font-bold">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {itens.map((item, i) => (
+                                <tr key={i} className="hover:bg-slate-50/80 transition-colors group">
+                                    {colunas.map((col, j) => (
+                                        <td key={j} className="px-6 py-4 text-slate-700">
+                                            {col.render ? col.render(item[col.key], item) : item[col.key]}
+                                        </td>
+                                    ))}
+                                    <td className="px-6 py-4 text-right">
+                                        <button className="text-blue-600 hover:text-blue-800 font-semibold text-xs border border-blue-200 px-3 py-1 rounded hover:bg-blue-50 transition-colors">Editar</button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        );
+
+        const ModoCampo = ({ atividades, pontos, parametros, registrarResultado, voltar }) => {
+            const [atividadeSelecionada, setAtividadeSelecionada] = useState(null);
+            
+            const atividadesPendentes = atividades
+                .filter(a => ['PLANEJADO', 'AGENDADO', 'ATRASADO'].includes(a.status))
+                .sort((a,b) => new Date(a.dataPlanejada) - new Date(b.dataPlanejada))
+                .slice(0, 15);
+
+            if (atividadeSelecionada) {
+                const pt = pontos.find(p => p.id === atividadeSelecionada.pontoId);
+                const pa = parametros.find(p => p.id === atividadeSelecionada.paramId);
+                
+                return (
+                    <div className="max-w-md mx-auto bg-slate-50 min-h-[85vh] rounded-2xl shadow-2xl border border-slate-300 overflow-hidden flex flex-col animate-slide-right">
+                        <div className="bg-slate-900 text-white p-4 flex items-center shadow-md z-10">
+                            <button onClick={() => setAtividadeSelecionada(null)} className="mr-4 p-2 hover:bg-slate-700 rounded-full transition-colors">
+                                <X size={20} />
+                            </button>
+                            <h2 className="font-semibold text-lg flex-1">Registro de Coleta</h2>
+                        </div>
+                        
+                        <div className="p-6 flex-1 overflow-y-auto space-y-6">
+                            <div className="bg-white border-l-4 border-blue-500 shadow-sm rounded-r-lg p-5">
+                                <h3 className="font-black text-slate-800 text-xl mb-1">{pa?.nome}</h3>
+                                <p className="text-slate-600 text-sm flex items-center font-medium"><MapPin size={16} className="mr-1.5 text-blue-500"/> {pt?.nome} <span className="ml-2 text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-500">{pt?.codigo}</span></p>
+                            </div>
+
+                            <div className="space-y-5 bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 mb-1.5">Data da Coleta / Análise</label>
+                                    <input type="date" defaultValue={obterHoje()} className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-slate-700 font-medium" />
+                                </div>
+                                
+                                {pa?.tipo === 'Campo' ? (
+                                    <div>
+                                        <label className="block text-sm font-bold text-slate-700 mb-1.5">Resultado da Leitura ({pa?.unidade})</label>
+                                        <input type="number" placeholder="Digite o valor lido..." className="w-full border border-blue-300 rounded-lg px-4 py-3 text-lg font-bold text-blue-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-blue-50/30" />
+                                    </div>
+                                ) : (
+                                    <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 text-sm text-orange-900 flex items-start">
+                                        <AlertCircle size={20} className="mr-2 mt-0.5 shrink-0 text-orange-500" />
+                                        <p><strong>Análise Laboratorial.</strong> Realize a coleta física da amostra, preencha a cadeia de custódia e providencie o envio para o laboratório.</p>
+                                    </div>
+                                )}
+
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 mb-2">Checklist de Conformidade</label>
+                                    <div className="space-y-2.5">
+                                        {['Frasco correto e limpo', 'Condições de preservação (Gelo/Temperatura)', 'Amostra devidamente identificada'].map((item, i) => (
+                                            <label key={i} className="flex items-center space-x-3 p-3 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer transition-colors">
+                                                <input type="checkbox" className="w-5 h-5 text-blue-600 rounded border-slate-300 focus:ring-blue-500" />
+                                                <span className="text-slate-700 text-sm font-medium">{item}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-bold text-slate-700 mb-1.5">Observações de Campo (Opcional)</label>
+                                    <textarea rows="3" className="w-full border border-slate-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-slate-700 text-sm" placeholder="Ex: Chuva intensa nas últimas 24h, cor alterada..."></textarea>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div className="p-5 border-t border-slate-200 bg-white">
+                            <button 
+                                onClick={() => {
+                                    registrarResultado(atividadeSelecionada.id, pa?.tipo === 'Campo' ? 'EXECUTADO' : 'EM_ANALISE');
+                                    setAtividadeSelecionada(null);
+                                }}
+                                className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3.5 rounded-xl shadow-lg transition-transform active:scale-95 flex justify-center items-center text-lg"
+                            >
+                                <Check size={22} className="mr-2" /> 
+                                {pa?.tipo === 'Campo' ? 'Salvar Resultado' : 'Confirmar Coleta Físca'}
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="max-w-md mx-auto bg-slate-100 min-h-[85vh] rounded-2xl shadow-2xl border border-slate-300 overflow-hidden relative animate-fade-in">
+                    <div className="bg-slate-900 text-white p-6 pb-12 rounded-b-[2rem] shadow-lg relative z-10">
+                        <div className="flex justify-between items-center mb-6">
+                            <button onClick={voltar} className="text-slate-300 hover:text-white p-1 bg-slate-800 rounded-full transition-colors"><ArrowRight size={24} className="rotate-180" /></button>
+                            <h1 className="font-bold text-sm tracking-widest uppercase text-slate-400">Modo Operacional</h1>
+                            <div className="w-8"></div>
+                        </div>
+                        <h2 className="text-3xl font-black mb-1">Olá, Equipe</h2>
+                        <p className="text-blue-200 text-sm font-medium">Você tem {atividadesPendentes.length} coletas/leituras pendentes.</p>
+                    </div>
+                    
+                    <div className="px-4 -mt-6 relative z-20 pb-8 h-[calc(100%-140px)] overflow-y-auto">
+                        <div className="space-y-4">
+                            {atividadesPendentes.map(atv => {
+                                const pt = pontos.find(p => p.id === atv.pontoId);
+                                const pa = parametros.find(p => p.id === atv.paramId);
+                                const eAtrasado = atv.status === 'ATRASADO';
+                                
+                                return (
+                                    <div 
+                                        key={atv.id} 
+                                        onClick={() => setAtividadeSelecionada(atv)}
+                                        className={`bg-white p-5 rounded-2xl shadow-md cursor-pointer hover:shadow-lg transition-all active:scale-[0.98] border border-slate-100 relative overflow-hidden`}
+                                    >
+                                        <div className={`absolute left-0 top-0 bottom-0 w-2 ${eAtrasado ? 'bg-red-500' : 'bg-blue-500'}`}></div>
+                                        <div className="pl-3">
+                                            <div className="flex justify-between items-start mb-2.5">
+                                                <h3 className="font-bold text-slate-800 text-lg leading-tight pr-2">{pa?.nome}</h3>
+                                                <span className={`text-[10px] uppercase font-black tracking-wider px-2.5 py-1 rounded-md shrink-0 ${eAtrasado ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'}`}>
+                                                    {eAtrasado ? 'Atrasado' : 'Prioridade'}
+                                                </span>
+                                            </div>
+                                            <p className="text-slate-600 text-sm flex items-center font-medium"><MapPin size={16} className="mr-1.5 shrink-0 text-slate-400"/> <span className="truncate">{pt?.nome}</span></p>
+                                            
+                                            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                                                <span className="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md font-semibold">{pa?.tipo}</span>
+                                                <span className="text-blue-600 font-bold text-sm flex items-center bg-blue-50 px-3 py-1 rounded-full">
+                                                    Registrar <ChevronRight size={16} className="ml-1"/>
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )
+                            })}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const CentralAjuda = ({ iniciarTourGlobal }) => (
+            <div className="max-w-4xl mx-auto space-y-6 animate-fade-in">
+                <div className="bg-white p-8 rounded-xl border border-slate-200 shadow-sm text-center">
+                    <HelpCircle size={48} className="mx-auto text-blue-500 mb-4" />
+                    <h2 className="text-2xl font-bold text-slate-800 mb-2">Central de Ajuda & Tutoriais</h2>
+                    <p className="text-slate-500 mb-8 max-w-lg mx-auto">Aprenda a utilizar todos os recursos do Sistema de Gestão do Plano de Monitoramento Ambiental (SIGPMA).</p>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left mb-8">
+                        <div className="bg-slate-50 p-5 rounded-xl border border-slate-200">
+                            <h3 className="font-bold text-slate-800 mb-2 flex items-center"><Play size={18} className="mr-2 text-blue-600"/> Tour Interativo</h3>
+                            <p className="text-sm text-slate-600 mb-4">Inicie um guia passo a passo flutuante para conhecer os elementos principais da tela atual.</p>
+                            <button onClick={iniciarTourGlobal} className="text-sm font-semibold text-blue-600 bg-blue-50 px-4 py-2 rounded-lg hover:bg-blue-100 transition-colors w-full text-center">
+                                Iniciar Tour Agora
+                            </button>
+                        </div>
+                        <div className="bg-slate-50 p-5 rounded-xl border border-slate-200">
+                            <h3 className="font-bold text-slate-800 mb-2 flex items-center"><FileText size={18} className="mr-2 text-blue-600"/> Manuais Rápidos</h3>
+                            <ul className="text-sm text-slate-600 space-y-2">
+                                <li className="flex items-center"><Check size={14} className="mr-2 text-green-500"/> Como cadastrar pontos</li>
+                                <li className="flex items-center"><Check size={14} className="mr-2 text-green-500"/> Configurando frequências</li>
+                                <li className="flex items-center"><Check size={14} className="mr-2 text-green-500"/> Exportação de relatórios</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+
+        function App() {
+            const [visaoAtual, setVisaoAtual] = useState('painel-geral');
+            const [menuMobileAberto, setMenuMobileAberto] = useState(false);
+            
+            const [pontos] = useState(PONTOS_INICIAIS);
+            const [parametros] = useState(PARAMETROS_INICIAIS);
+            const [atividades, setAtividades] = useState([]);
+
+            const [tutorialAtivo, setTutorialAtivo] = useState(false);
+
+            useEffect(() => {
+                setAtividades(gerarCronogramaInicial());
+            }, []);
+
+            const handleRegistrarResultado = (idAtividade, novoStatus) => {
+                setAtividades(prev => prev.map(atv => 
+                    atv.id === idAtividade ? { ...atv, status: novoStatus, dataExecutada: obterHoje() } : atv
+                ));
+                alert('✅ Sucesso! Registro salvo e sincronizado no sistema.');
+            };
+
+            const itensMenu = [
+                { id: 'painel-geral', rotulo: 'Painel Geral', icone: Home },
+                { id: 'matriz-anual', rotulo: 'Matriz do Plano', icone: CalendarIcon },
+                { id: 'modo-campo', rotulo: 'Modo Campo (Mobile)', icone: Smartphone },
+                { id: 'campanhas', rotulo: 'Campanhas', icone: Flag },
+                { id: 'pontos', rotulo: 'Pontos de Amostragem', icone: MapPin },
+                { id: 'parametros', rotulo: 'Parâmetros / Ensaios', icone: Beaker },
+                { id: 'resultados', rotulo: 'Resultados / Laudos', icone: CheckCircle },
+                { id: 'relatorios', rotulo: 'Relatórios & PDF', icone: FileText },
+                { id: 'tutorial', rotulo: 'Ajuda / Tutorial', icone: HelpCircle },
+            ];
+
+            return (
+                <div className="flex h-screen bg-slate-50 font-sans overflow-hidden">
+                    
+                    <aside className={`fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-slate-200 transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:block flex flex-col ${menuMobileAberto ? 'translate-x-0 shadow-2xl' : '-translate-x-full'}`}>
+                        <div className="h-16 flex items-center justify-between px-6 border-b border-slate-700 bg-slate-900 text-white shrink-0">
+                            <div className="flex items-center space-x-3">
+                                <div className="bg-blue-500 p-1.5 rounded-lg">
+                                    <Activity className="text-white" size={22} />
+                                </div>
+                                <span className="text-xl font-black tracking-widest">SIGPMA</span>
+                            </div>
+                            <button className="lg:hidden text-slate-400 hover:text-white transition-colors" onClick={() => setMenuMobileAberto(false)}>
+                                <X size={24} />
+                            </button>
+                        </div>
+                        
+                        <div className="p-4 space-y-1 overflow-y-auto flex-1">
+                            <div className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3 mt-4 px-3">Operação</div>
+                            {itensMenu.slice(0,4).map(item => (
+                                <ItemMenuLateral key={item.id} {...item} ativo={visaoAtual === item.id} onClick={() => { setVisaoAtual(item.id); setMenuMobileAberto(false); }} />
+                            ))}
+                            
+                            <div className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3 mt-8 px-3">Cadastros Base</div>
+                            {itensMenu.slice(4,6).map(item => (
+                                <ItemMenuLateral key={item.id} {...item} ativo={visaoAtual === item.id} onClick={() => { setVisaoAtual(item.id); setMenuMobileAberto(false); }} />
+                            ))}
+
+                            <div className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3 mt-8 px-3">Dados & Ajuda</div>
+                            {itensMenu.slice(6).map(item => (
+                                <ItemMenuLateral key={item.id} {...item} ativo={visaoAtual === item.id} onClick={() => { setVisaoAtual(item.id); setMenuMobileAberto(false); }} />
+                            ))}
+                        </div>
+                        
+                        <div className="w-full p-4 border-t border-slate-200 bg-slate-50 shrink-0">
+                             <button className="w-full flex items-center text-slate-600 hover:text-blue-600 hover:bg-blue-50 rounded-lg px-3 py-2.5 text-sm font-bold transition-colors">
+                                 <Settings size={18} className="mr-3" /> Configurações do Sistema
+                             </button>
+                        </div>
+                    </aside>
+
+                    <main className="flex-1 flex flex-col h-full overflow-hidden relative">
+                        {visaoAtual !== 'modo-campo' && (
+                            <BarraSuperior 
+                                 visaoAtual={visaoAtual} 
+                                 alternarMenuMobile={() => setMenuMobileAberto(true)} 
+                                 iniciarTutorial={() => setTutorialAtivo(true)}
+                            />
+                        )}
+                        
+                        <div className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 relative bg-slate-50/50">
+                            
+                            {tutorialAtivo && (
+                                 <GuiaTutorial telaAtual={visaoAtual} aoFechar={() => setTutorialAtivo(false)} />
+                            )}
+
+                            {visaoAtual === 'painel-geral' && <PainelGeral pontos={pontos} parametros={parametros} atividades={atividades} definirVisao={setVisaoAtual} />}
+                            {visaoAtual === 'matriz-anual' && <VisaoMatriz pontos={pontos} parametros={parametros} atividades={atividades} />}
+                            
+                            {visaoAtual === 'modo-campo' && (
+                                <div className="absolute inset-0 bg-slate-800 z-50 p-4 md:p-8 overflow-y-auto backdrop-blur-sm bg-opacity-95">
+                                     <ModoCampo 
+                                          atividades={atividades} 
+                                          pontos={pontos} 
+                                          parametros={parametros} 
+                                          registrarResultado={handleRegistrarResultado}
+                                          voltar={() => setVisaoAtual('painel-geral')}
+                                     />
+                                </div>
+                            )}
+
+                            {visaoAtual === 'pontos' && (
+                                <VisaoListaSimples 
+                                    titulo="Pontos de Amostragem Cadastrados" 
+                                    itens={pontos} 
+                                    colunas={[
+                                        { key: 'codigo', label: 'Código', render: v => <span className="font-mono bg-slate-100 border border-slate-200 px-2 py-1 rounded text-xs text-slate-700 font-bold">{v}</span> },
+                                        { key: 'nome', label: 'Identificação' },
+                                        { key: 'tipo', label: 'Tipo' },
+                                        { key: 'matriz', label: 'Matriz' },
+                                        { key: 'ativo', label: 'Status', render: v => <span className={`px-3 py-1 rounded-full text-xs font-bold ${v ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>{v ? 'ATIVO' : 'INATIVO'}</span> }
+                                    ]}
+                                />
+                            )}
+
+                            {visaoAtual === 'parametros' && (
+                                <VisaoListaSimples 
+                                    titulo="Catálogo de Parâmetros e Ensaios" 
+                                    itens={parametros} 
+                                    colunas={[
+                                        { key: 'nome', label: 'Parâmetro', render: (v, item) => <span className="font-bold text-slate-800">{v} <span className="text-xs font-semibold text-slate-500 ml-1 bg-slate-100 px-1.5 py-0.5 rounded">({item.unidade})</span></span> },
+                                        { key: 'grupo', label: 'Grupo Químico' },
+                                        { key: 'tipo', label: 'Análise', render: v => <span className={`px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wide ${v === 'Campo' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-orange-50 text-orange-700 border border-orange-200'}`}>{v}</span> },
+                                        { key: 'freqPadrao', label: 'Freq. Padrão', render: v => FREQUENCIAS[v]?.label }
+                                    ]}
+                                />
+                            )}
+
+                            {(visaoAtual === 'campanhas' || visaoAtual === 'resultados') && (
+                                <div className="flex flex-col items-center justify-center h-[60vh] text-slate-400 space-y-4 animate-fade-in">
+                                    <Info size={48} className="text-slate-300" />
+                                    <h2 className="text-xl font-bold text-slate-600">Módulo em Desenvolvimento</h2>
+                                    <p className="text-sm max-w-md text-center">Este módulo de {visaoAtual.toUpperCase()} está estruturado na arquitetura, mas a interface completa requer conexão com o backend final.</p>
+                                </div>
+                            )}
+
+                            {visaoAtual === 'tutorial' && (
+                                 <CentralAjuda iniciarTourGlobal={() => setTutorialAtivo(true)} />
+                            )}
+
+                            {visaoAtual === 'relatorios' && (
+                                <div className="max-w-4xl mx-auto space-y-6 animate-fade-in">
+                                    <div className="bg-white p-8 md:p-12 rounded-2xl border border-slate-200 shadow-sm text-center">
+                                        <div className="bg-blue-50 w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-6">
+                                            <FileSpreadsheet size={40} className="text-blue-600" />
+                                        </div>
+                                        <h2 className="text-3xl font-black text-slate-800 mb-3">Central de Exportação</h2>
+                                        <p className="text-slate-500 mb-10 max-w-xl mx-auto text-lg">Gere documentos oficiais, exporte o plano estruturado para Excel ou crie PDFs formatados profissionalmente.</p>
+                                        
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                            <button onClick={() => setVisaoAtual('matriz-anual')} className="flex items-center justify-start p-6 border-2 border-blue-100 bg-blue-50/50 hover:bg-blue-50 rounded-2xl transition-all hover:shadow-md hover:border-blue-300 group">
+                                                <Printer className="text-blue-600 mr-5 group-hover:scale-110 transition-transform" size={32} />
+                                                <div className="text-left">
+                                                    <div className="font-bold text-blue-900 text-lg">Imprimir Plano Anual</div>
+                                                    <div className="text-sm text-blue-700 mt-1 font-medium">Formato PDF adaptável (A3/A4)</div>
+                                                </div>
+                                            </button>
+                                            
+                                            <button onClick={() => alert('Simulação: O arquivo "SIGPMA_Exportacao.xlsx" foi baixado com sucesso!')} className="flex items-center justify-start p-6 border-2 border-green-100 bg-green-50/50 hover:bg-green-50 rounded-2xl transition-all hover:shadow-md hover:border-green-300 group">
+                                                <Download className="text-green-600 mr-5 group-hover:scale-110 transition-transform" size={32} />
+                                                <div className="text-left">
+                                                    <div className="font-bold text-green-900 text-lg">Exportar Excel Completo</div>
+                                                    <div className="text-sm text-green-700 mt-1 font-medium">Cronograma, Cadastros e Resultados</div>
+                                                </div>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </main>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
